@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chess vs AI</title>
+<style>
+:root{color-scheme:dark;--bg:#111827;--panel:#1c2738;--line:#34445b;--muted:#aab8cc;--blue:#4f91ed}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#17243a,#0d1420);color:#f3f6fb;font:15px system-ui,Segoe UI,sans-serif;min-height:100vh}
+header{max-width:1000px;margin:auto;padding:24px 18px 12px}h1{margin:0;font-size:clamp(26px,4vw,38px)}header p{margin:5px 0;color:var(--muted)}
+main{max-width:1000px;margin:auto;padding:12px 18px 35px;display:grid;grid-template-columns:minmax(280px,610px) minmax(260px,1fr);gap:20px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:16px;box-shadow:0 12px 32px #0004}
+.player{display:flex;align-items:center;gap:10px;padding:8px 2px;color:var(--muted)}.avatar{width:34px;height:34px;border-radius:50%;background:#2c3c54;display:grid;place-items:center;font-size:20px}
+.board{display:grid;grid-template-columns:repeat(8,1fr);border:5px solid #40516b;border-radius:8px;overflow:hidden;aspect-ratio:1;width:100%;user-select:none}
+.sq{position:relative;display:grid;place-items:center;aspect-ratio:1;border:0;padding:0;cursor:pointer;font:clamp(28px,6.2vw,62px)/1 "DejaVu Sans","Segoe UI Symbol",serif}
+.light{background:#e9d8bc}.dark{background:#8c654b}.whitepiece{color:#fff;text-shadow:1px 2px 2px #333,-1px -1px 1px #333}.blackpiece{color:#171717;text-shadow:1px 1px #fff9}
+.sq.sel{background:#e8c64e}.sq.last{box-shadow:inset 0 0 0 4px #f3d16a99}.sq.target:after{content:"";position:absolute;width:23%;height:23%;border-radius:50%;background:#174b3988}.sq.capture:after{content:"";position:absolute;inset:4%;border:5px solid #174b3988;border-radius:50%}
+.coord{position:absolute;left:4px;top:2px;font:11px system-ui;color:#171717;opacity:.7}.file{left:auto;right:4px;top:auto;bottom:2px}
+.status{margin-top:12px;background:#26364d;padding:12px;border-radius:10px;font-weight:650}.status small{display:block;color:var(--muted);font-weight:400;margin-top:3px}
+button,select{font:inherit;color:#f4f7fc;background:#2b3d57;border:1px solid #536985;border-radius:9px;padding:10px 12px}button{cursor:pointer;font-weight:600}button:hover{filter:brightness(1.15)}button:disabled{opacity:.45;cursor:not-allowed}.primary{background:#3479d3;border-color:#5798f1}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.section{margin-bottom:18px}h2{font-size:17px;margin:0 0 10px}.moves{height:220px;overflow:auto;background:#121c2b;border:1px solid var(--line);border-radius:9px;padding:9px;font-variant-numeric:tabular-nums}.move{display:grid;grid-template-columns:32px 1fr 1fr;padding:5px;border-bottom:1px solid #ffffff12}.muted,.note{color:var(--muted);font-size:12px;line-height:1.5}.error{color:#ffaaaa}.good{color:#a6e6b3}.field{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:9px 0}.field select{max-width:180px;width:55%}
+@media(max-width:780px){main{grid-template-columns:1fr;padding:10px}.panel{padding:12px}header{padding:20px 12px 8px}}
+
+.wordle-overlay{position:fixed;inset:0;background:#070c15dd;z-index:10;display:none;align-items:center;justify-content:center;padding:16px}
+.wordle-card{width:min(420px,100%);background:#1c2738;border:1px solid #536985;border-radius:16px;padding:20px;box-shadow:0 20px 70px #0009}
+.wordle-card h2{font-size:24px;margin:0 0 5px}.wordle-card p{color:#aab8cc;font-size:13px}
+.wordle-row{display:flex;justify-content:center;gap:6px;margin:7px 0}
+.wordle-cell{width:48px;height:48px;border:2px solid #53647b;border-radius:5px;display:grid;place-items:center;font-size:24px;font-weight:750;text-transform:uppercase}
+.wordle-cell.correct{background:#538d4e;border-color:#538d4e}.wordle-cell.present{background:#b59f3b;border-color:#b59f3b}.wordle-cell.absent{background:#3a4657;border-color:#3a4657}
+.wordle-entry{display:flex;gap:8px;margin-top:14px}.wordle-entry input{min-width:0;flex:1;background:#111c2b;color:white;border:1px solid #536985;border-radius:8px;padding:11px;font-size:18px;text-transform:uppercase;letter-spacing:3px}
+.wordle-entry button{background:#3479d3}.wordle-msg{min-height:22px;text-align:center;margin-top:10px;color:#f3d16a;font-size:13px}
+</style>
+</head>
+<body>
+<header><h1>♟ Chess vs AI</h1><p>Play White against a built-in chess engine. No API key needed.</p></header>
+<main>
+<section class="panel">
+ <div class="player"><div class="avatar">🤖</div><div><b>Chess AI</b><div class="muted">Black</div></div></div>
+ <div id="board" class="board" aria-label="Interactive chessboard"></div>
+ <div class="player"><div class="avatar">🙂</div><div><b>You</b><div class="muted">White</div></div></div>
+ <div id="status" class="status">Your turn.<small>Click one of your pieces, then a highlighted square.</small></div>
+ <div class="controls"><button class="primary" id="new">New game</button><button id="undo">Undo turn</button><button id="flip">Flip board</button></div>
+</section>
+<aside class="panel">
+ <div class="section"><h2>AI strength</h2>
+  <div class="field"><label for="level">Difficulty</label><select id="level"><option value="1">Easy</option><option value="2" selected>Medium</option><option value="3">Hard</option></select></div>
+  <p class="note">The AI calculates moves locally in your browser. Harder levels think longer. This is a chess engine, not ChatGPT.</p>
+  <p class="note">🧀 Every 10 full rounds, one random non-king piece transforms into another chess piece of the same color.</p>
+ </div>
+ <div class="section"><h2>Move history</h2><div id="moves" class="moves"><span class="muted">Moves appear here.</span></div></div>
+ <div class="section"><h2>Game tools</h2><div class="controls"><button id="fen">Copy FEN</button><button id="pgn">Copy PGN</button><button id="download">Download PGN</button></div></div>
+ <div id="message" class="note" style="margin-top:12px">Ready to play.</div>
+ <p class="note">The chess rules library loads from a public CDN, so an internet connection is needed when opening this page for the first time. No key or account is required.</p>
+</aside>
+</main>
+
+<div id="wordleOverlay" class="wordle-overlay" role="dialog" aria-modal="true" aria-labelledby="wordleTitle">
+ <div class="wordle-card">
+  <h2 id="wordleTitle">🟩 Wordle break!</h2>
+  <p>Five of your moves are complete. Solve the random 5-letter word to let the AI play.</p>
+  <div id="wordleGrid"></div>
+  <form id="wordleForm" class="wordle-entry">
+   <input id="wordleInput" maxlength="5" minlength="5" autocomplete="off" autocapitalize="characters" placeholder="5 LETTERS" aria-label="Wordle guess">
+   <button type="submit">Guess</button>
+  </form>
+  <div id="wordleMsg" class="wordle-msg">You have 6 guesses.</div>
+ </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const glyph={w:{k:"♔",q:"♕",r:"♖",b:"♗",n:"♘",p:"♙"},b:{k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"}};
+const startPieces=[
+"rnbqkbnr","pppppppp","........","........","........","........","PPPPPPPP","RNBQKBNR"];
+let game=null,selected=null,targets=[],flipped=false,busy=false;
+let whiteMoveCount=0,wordleActive=false,wordleAnswer="",wordleGuesses=[],wordleSolved=false;
+const wordBank=["apple","brave","crane","dream","eagle","flame","grape","house","ivory","jolly","knock","lemon","mango","noble","ocean","pride","queen","river","smile","tiger","unity","vivid","waltz","xenon","young","zebra","beach","charm","daisy","earth","frost","ghost","honey","jazzy","light","magic","night","piano","quiet","roast","sheep","train","urban","video","whale","yeast","zesty"];
+function init(){if(typeof Chess==="undefined"){renderFallback();$("status").innerHTML="Could not load chess rules.<small>Check your internet connection and reload this page.</small>";$("message").textContent="The chess library did not load from the CDN.";return}game=new Chess();render()}
+function renderFallback(){const b=$("board");b.innerHTML="";for(let r=0;r<8;r++)for(let c=0;c<8;c++){const x=document.createElement("div");x.className="sq "+((r+c)%2?"dark":"light");const p=startPieces[r][c];if(p!==".")x.textContent=(p===p.toUpperCase()?glyph.w:glyph.b)[p.toLowerCase()];b.append(x)}}
+function status(){
+ let text="";if(game.in_checkmate())text=(game.turn()==="w"?"Black":"White")+" wins by checkmate.";
+ else if(game.in_stalemate())text="Draw by stalemate.";
+ else if(game.in_draw())text="Draw.";
+ else text=(game.turn()==="w"?"Your turn.":"AI to move.")+(game.in_check()?" Check!":"");
+ $("status").innerHTML=text+"<small>"+(busy?"AI is thinking…":game.game_over()?"Game over.":game.turn()==="w"?"Choose a piece, then a highlighted square.":"The AI is calculating its move.")+"</small>";
+}
+function renderMoves(){const h=game.history();let s="";for(let i=0;i<h.length;i+=2)s+=`<div class="move"><span class="muted">${i/2+1}.</span><span>${h[i]||""}</span><span>${h[i+1]||""}</span></div>`;$("moves").innerHTML=s||'<span class="muted">Moves appear here.</span>';$("moves").scrollTop=$("moves").scrollHeight}
+function render(){
+ if(!game)return;const b=$("board");b.innerHTML="";const last=game.history({verbose:true}).slice(-1)[0];
+ for(let ri=0;ri<8;ri++)for(let ci=0;ci<8;ci++){
+  const r=flipped?7-ri:ri,c=flipped?7-ci:ci,sq="abcdefgh"[c]+(8-r),p=game.get(sq),el=document.createElement("button");
+  el.className="sq "+((r+c)%2===0?"light":"dark");if(p)el.classList.add(p.color==="w"?"whitepiece":"blackpiece");
+  if(selected===sq)el.classList.add("sel");if(last&&(last.from===sq||last.to===sq))el.classList.add("last");if(targets.includes(sq))el.classList.add(p?"capture":"target");
+  if(p)el.textContent=glyph[p.color][p.type];if(ci===0){const q=document.createElement("span");q.className="coord";q.textContent=8-r;el.append(q)}if(ri===7){const q=document.createElement("span");q.className="coord file";q.textContent="abcdefgh"[c];el.append(q)}
+  el.setAttribute("aria-label",sq+(p?", "+p.color+" "+p.type:""));el.onclick=()=>squareClick(sq);b.append(el)
+ }
+ status();renderMoves();$("undo").disabled=busy||game.history().length===0;
+}
+
+function startWordle(){
+ wordleActive=true;wordleSolved=false;wordleAnswer=wordBank[Math.floor(Math.random()*wordBank.length)];
+ wordleGuesses=[];$("wordleGrid").innerHTML="";$("wordleMsg").textContent="You have 6 guesses.";
+ $("wordleOverlay").style.display="flex";$("wordleInput").value="";$("wordleInput").focus();
+ renderWordle();
+}
+function renderWordle(){
+ const grid=$("wordleGrid");grid.innerHTML="";
+ for(let r=0;r<6;r++){
+  const row=document.createElement("div");row.className="wordle-row";
+  for(let c=0;c<5;c++){
+   const cell=document.createElement("div");cell.className="wordle-cell";
+   if(wordleGuesses[r]){
+    const guess=wordleGuesses[r].word;cell.textContent=guess[c];
+    const counts={};for(const ch of wordleAnswer)counts[ch]=(counts[ch]||0)+1;
+    if(guess[c]===wordleAnswer[c]){cell.classList.add("correct");counts[guess[c]]--}
+    else if(wordleAnswer.includes(guess[c])){let earlier=0;for(let k=0;k<c;k++)if(guess[k]===guess[c]&&guess[k]!==wordleAnswer[k])earlier++;let used=0;for(let k=0;k<5;k++)if(guess[k]===guess[c]&&guess[k]===wordleAnswer[k])used++;if(counts[guess[c]]>0&&earlier+used<counts[guess[c]])cell.classList.add("present");else cell.classList.add("absent")}
+    else cell.classList.add("absent");
+   }
+   row.append(cell);
+  }grid.append(row);
+ }
+}
+$("wordleForm").addEventListener("submit",e=>{
+ e.preventDefault();if(!wordleActive)return;
+ const guess=$("wordleInput").value.trim().toLowerCase();
+ if(!/^[a-z]{5}$/.test(guess)){$("wordleMsg").textContent="Enter exactly 5 letters.";return}
+ wordleGuesses.push({word:guess});$("wordleInput").value="";renderWordle();
+ if(guess===wordleAnswer){
+  wordleSolved=true;wordleActive=false;$("wordleMsg").textContent="Correct! The AI can move now.";
+  setTimeout(()=>{$("wordleOverlay").style.display="none";$("message").textContent="Wordle solved! ChatGPT is taking its turn.";aiMove()},700);
+ }else if(wordleGuesses.length>=6){
+  $("wordleMsg").textContent="The word was "+wordleAnswer.toUpperCase()+". Try a new word to unlock the AI.";
+  setTimeout(()=>{wordleAnswer=wordBank[Math.floor(Math.random()*wordBank.length)];wordleGuesses=[];$("wordleInput").value="";$("wordleMsg").textContent="New word! You have 6 guesses. Solve it to continue.";renderWordle();$("wordleInput").focus()},1100);
+ }else $("wordleMsg").textContent=(guess.split("").filter((ch,i)=>ch===wordleAnswer[i]).length)+" letters in the correct position · "+(6-wordleGuesses.length)+" guesses left.";
+});
+
+function squareClick(sq){
+ if(!game||busy||game.game_over()||game.turn()!=="w")return;
+ const p=game.get(sq);
+ if(selected&&targets.includes(sq)){
+  const opts=game.moves({square:selected,verbose:true}).filter(m=>m.to===sq);let promotion;
+  if(opts.some(m=>m.flags.includes("p"))){let a=(prompt("Promote to queen, rook, bishop, or knight? (q/r/b/n)","q")||"q").toLowerCase();promotion=["q","r","b","n"].includes(a)?a:"q"}
+  const m=game.move({from:selected,to:sq,...(promotion?{promotion}:{})});selected=null;targets=[];if(m){whiteMoveCount++;render();if(!game.game_over()){if(whiteMoveCount%5===0)startWordle();else setTimeout(aiMove,80)}}return
+ }
+ if(p&&p.color==="w"){selected=sq;targets=game.moves({square:sq,verbose:true}).map(m=>m.to)}else{selected=null;targets=[]}render()
+}
+const values={p:100,n:320,b:335,r:500,q:900,k:20000};
+function evaluate(){
+ if(game.in_checkmate())return game.turn()==="b"?-100000:100000;
+ if(game.in_draw())return 0;
+ let score=0;const board=game.board();
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){const p=board[r][c];if(!p)continue;let v=values[p.type];
+  const center=3.5-(Math.abs(3.5-c)+Math.abs(3.5-r))/2;
+  if(p.type==="n"||p.type==="b")v+=center*7;
+  if(p.type==="p")v+=(p.color==="b"?r:7-r)*5;
+  score+=p.color==="b"?v:-v;
+ }
+ return score;
+}
+function search(depth,alpha,beta){
+ if(depth===0||game.game_over())return evaluate();
+ const maximizing=game.turn()==="b",moves=game.moves({verbose:true});
+ moves.sort((a,b)=>((b.captured?values[b.captured]:0)-(a.captured?values[a.captured]:0))+(b.flags.includes("c")?30:0)-(a.flags.includes("c")?30:0));
+ let best=maximizing?-Infinity:Infinity;
+ for(const m of moves){game.move(m);const v=search(depth-1,alpha,beta);game.undo();
+  if(maximizing){best=Math.max(best,v);alpha=Math.max(alpha,best)}else{best=Math.min(best,v);beta=Math.min(beta,best)}
+  if(beta<=alpha)break;
+ }
+ return best;
+}
+function transformRandomPiece(){
+ const board=game.board(),candidates=[];
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+  const p=board[r][c];if(p&&p.type!=="k")candidates.push({sq:"abcdefgh"[c]+(8-r),piece:p});
+ }
+ if(!candidates.length)return;
+ // Try random squares and replacement types until chess.js accepts a valid position.
+ const types=["q","r","b","n","p"];
+ for(let attempt=0;attempt<40;attempt++){
+  const chosen=candidates[Math.floor(Math.random()*candidates.length)];
+  const alternatives=types.filter(t=>t!==chosen.piece.type).sort(()=>Math.random()-.5);
+  for(const type of alternatives){
+   const fenParts=game.fen().split(" "),r=8-Number(chosen.sq[1]),c=chosen.sq.charCodeAt(0)-97;
+   const ranks=fenParts[0].split("/");
+   const row=[];for(const ch of ranks[r]){if(/[1-8]/.test(ch))for(let n=0;n<Number(ch);n++)row.push(null);else row.push(ch)}
+   const old=chosen.piece.color==="w"?chosen.piece.type.toUpperCase():chosen.piece.type;
+   const replacement=chosen.piece.color==="w"?type.toUpperCase():type;
+   row[c]=replacement;
+   let encoded="",empty=0;for(const ch of row){if(!ch)empty++;else{if(empty){encoded+=empty;empty=0}encoded+=ch}}if(empty)encoded+=empty;
+   ranks[r]=encoded;
+   const nextFen=[ranks.join("/"),fenParts[1],"-","-", "0",fenParts[5]].join(" ");
+   if(game.load(nextFen)){
+    $("message").textContent="🧀 Cheese shuffle! "+chosen.piece.color.toUpperCase()+"'s "+chosen.piece.type.toUpperCase()+" on "+chosen.sq+" became a "+type.toUpperCase()+".";
+    return;
+   }
+  }
+ }
+ $("message").textContent="The 10-round cheese shuffle was skipped because no safe transformation was found.";
+}
+function aiMove(){
+ if(!game||game.game_over()||game.turn()!=="b")return;busy=true;render();$("message").textContent="AI is thinking…";
+ setTimeout(()=>{
+  try{
+   const depth=Number($("level").value),moves=game.moves({verbose:true});let best=-Infinity,choices=[];
+   for(const m of moves){game.move(m);const score=search(depth-1,-Infinity,Infinity);game.undo();if(score>best){best=score;choices=[m]}else if(score===best)choices.push(m)}
+   if(choices.length){const chosen=choices[Math.floor(Math.random()*choices.length)];game.move({from:chosen.from,to:chosen.to,...(chosen.promotion?{promotion:chosen.promotion}:{})});$("message").textContent="AI played "+chosen.san+".";if(!game.game_over()&&game.history().length/2%10===0)transformRandomPiece(); }
+  }catch(e){$("message").textContent="AI error: "+e.message}
+  busy=false;selected=null;targets=[];render();
+ },30)
+}
+$("new").onclick=()=>{if(busy||!game)return;game.reset();whiteMoveCount=0;wordleActive=false;$("wordleOverlay").style.display="none";selected=null;targets=[];$("message").textContent="New game. You are White.";render()};
+$("undo").onclick=()=>{if(busy||!game)return;if(game.history().length){game.undo();if(game.turn()==="b"&&game.history().length)game.undo();whiteMoveCount=Math.max(0,whiteMoveCount-1);selected=null;targets=[];$("message").textContent="Last turn undone.";render()}};
+$("flip").onclick=()=>{flipped=!flipped;render()};
+async function copy(t,label){try{await navigator.clipboard.writeText(t);$("message").textContent=label+" copied."}catch(e){$("message").textContent="Clipboard permission unavailable."}}
+$("fen").onclick=()=>game&&copy(game.fen(),"FEN");$("pgn").onclick=()=>game&&copy(game.pgn(),"PGN");
+$("download").onclick=()=>{if(!game)return;const blob=new Blob([game.pgn()],{type:"text/plain"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="chess-game.pgn";a.click();URL.revokeObjectURL(url)};
+init();
+})();
+</script>
+</body></html>
